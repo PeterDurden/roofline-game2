@@ -1,103 +1,122 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#101b22">
-<title>ROOFLINE — First Person Run</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roofline</title>
+<meta name="claude:search" content="Roofline is a 3D rooftop parkour endless runner. You leap between three rows of buildings at dusk, clear rooftop machinery and dodge android swordsmen, using swipes, glass buttons or arrow keys.">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101b22;color:#eef8fb;font-family:Arial,Helvetica,sans-serif;touch-action:none}
-canvas{position:fixed;inset:0;display:block;z-index:0}
-#hud{position:fixed;inset:0;z-index:2;pointer-events:none}
-.top{position:absolute;top:16px;left:18px;right:18px;display:flex;justify-content:space-between;text-shadow:0 2px 8px #000}
-.brand{font-size:11px;letter-spacing:.3em;font-weight:bold;color:#f4f8f8}.stats{display:flex;gap:18px;text-align:right}.stat b{display:block;font-size:19px}.stat small{font-size:9px;letter-spacing:.16em;color:#b9c9ce}
-#hint{position:absolute;top:18%;width:100%;text-align:center;font-size:12px;letter-spacing:.22em;color:#eaf8fa;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .2s}
-#overlay{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:linear-gradient(120deg,rgba(5,13,18,.91),rgba(8,24,32,.72));backdrop-filter:blur(7px)}
-.panel{width:min(540px,90vw);padding:30px;border:1px solid #d5f4fa66;background:linear-gradient(145deg,#172b34ed,#0b171fee);box-shadow:0 25px 100px #0009}
-.kicker{font-size:10px;letter-spacing:.35em;color:#ff5148;font-weight:bold}h1{font-size:clamp(38px,8vw,66px);line-height:.9;letter-spacing:-.06em;margin:14px 0}h1 span{color:#ff5148}
-p{font-size:14px;line-height:1.6;color:#c1d0d5}.keys{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.keys span{border:1px solid #d4f5ff44;padding:8px 10px;font-size:10px;letter-spacing:.08em;color:#d8e9ed}
-button{font:inherit;color:#fff;cursor:pointer;touch-action:manipulation}.primary{border:1px solid #fff;background:#e94740;padding:15px 25px;font-size:11px;font-weight:bold;letter-spacing:.2em}
-#touch{position:fixed;z-index:4;bottom:18px;left:0;right:0;display:none;justify-content:space-between;align-items:end;padding:0 16px;pointer-events:none}
-.pad{display:flex;gap:10px;pointer-events:auto}.glass{width:62px;height:62px;border-radius:17px;border:1px solid #e6fbff88;background:linear-gradient(145deg,#c8f5ff3d,#163440a8);backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 #fff7,0 8px 24px #0008;font-size:23px}
-#jump{width:78px;height:78px;border-radius:50%;font-size:12px;font-weight:bold;letter-spacing:.08em;background:linear-gradient(145deg,#ff7468aa,#8b2929bb)}
-#err{display:none;position:fixed;z-index:10;left:10px;right:10px;bottom:110px;padding:12px;background:#401519;color:white;border:1px solid #ff7b72;border-radius:8px;font:12px/1.5 monospace;white-space:pre-wrap}
-@media(max-width:700px){#touch{display:flex}.top{top:12px;left:12px;right:12px}.stats{gap:10px}.stat b{font-size:16px}}
-</style>
-</head>
-<body>
-<div id="hud"><div class="top"><div class="brand">ROOFLINE / FIRST-PERSON</div><div class="stats"><div class="stat"><b id="score">0000</b><small>DISTANCE</small></div><div class="stat"><b id="best">0000</b><small>BEST</small></div></div></div><div id="hint"></div></div>
-<div id="overlay"><div class="panel"><div class="kicker">URBAN FREERUNNING SIMULATION</div><h1>OWN THE<br><span>ROOFLINE.</span></h1><p>First-person rooftop sprinting through a dense modern city. Switch between three parallel rooftops, jump gaps and rooftop equipment, and avoid patrol sentinels. Built with procedural 3D geometry and cinematic lighting.</p><div class="keys"><span>A / D OR ← / → — CHANGE ROOF</span><span>SPACE / W / ↑ — JUMP</span><span>SWIPE — MOVE / JUMP UP</span></div><button class="primary" id="start">START RUN</button></div></div>
-<div id="touch"><div class="pad"><button class="glass" id="left" aria-label="Move left">‹</button><button class="glass" id="right" aria-label="Move right">›</button></div><button class="glass" id="jump">JUMP ↑</button></div>
-<div id="err"></div>
-<script type="module">
-let THREE;
-try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js')}
-catch(e){try{THREE=await import('https://unpkg.com/three@0.160.0/build/three.module.js')}catch(e2){document.getElementById('err').style.display='block';document.getElementById('err').textContent='Could not load the 3D engine. Check internet access and reload. '+e2;throw e2}}
-const err=document.getElementById('err');
-window.addEventListener('error',e=>{err.style.display='block';err.textContent='Game error: '+e.message});
-window.addEventListener('unhandledrejection',e=>{err.style.display='block';err.textContent='Game error: '+e.reason});
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x9caeb2);scene.fog=new THREE.Fog(0x9caeb2,38,155);
-const camera=new THREE.PerspectiveCamera(78,innerWidth/innerHeight,.1,260);
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xdcecf0,0x35434a,2));
-const sun=new THREE.DirectionalLight(0xfff0df,3.3);sun.position.set(-25,40,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
-const cool=new THREE.DirectionalLight(0x80b9ca,1.1);cool.position.set(25,14,-30);scene.add(cool);
-const mat=(c,r=.7,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-const concrete=mat(0x59666a,.92),dark=mat(0x202c31,.62,.25),steel=mat(0x77858a,.32,.78),white=mat(0xe4e8e5,.48),red=mat(0xb83c35,.48),glass=new THREE.MeshPhysicalMaterial({color:0x9ac4ca,roughness:.12,metalness:.25,transparent:true,opacity:.35});
-function cube(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
-const laneX=[-3.6,0,3.6];let lane=1,y=1.72,vy=0,jumping=false,run=false,dead=false,world=0,score=0,speed=17,best=+(localStorage.getItem('rooflineBestFP')||0),lastSpawn=0;
-document.getElementById('best').textContent=String(best).padStart(4,'0');
-camera.position.set(0,y,7);camera.rotation.order='YXZ';
-const playerLight=new THREE.PointLight(0xd9f4ff,.35,5);playerLight.position.set(0,1.4,6);scene.add(playerLight);
-const floors=[],hazards=[],enemies=[],buildings=[];
-function makeFloor(x,z){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);cube(3.35,.5,34,concrete,0,-.25,0,g);cube(3.35,.12,.18,steel,0,.03,16.9,g);for(let i=0;i<5;i++){const zz=-14+i*6;cube(.12,.22,.12,steel,-1.55,.1,zz,g);cube(.12,.22,.12,steel,1.55,.1,zz,g)}floors.push(g)}
-for(let c=0;c<7;c++)for(let l=0;l<3;l++)makeFloor(laneX[l],-c*34-10);
-function cityBlock(x,z,w,h,d){
- const g=new THREE.Group();g.position.set(x,h/2-1,z);scene.add(g);cube(w,h,d,mat([0x4c5d64,0x718084,0x354950,0x879395][Math.floor(Math.random()*4)],.82),0,0,0,g);
- for(let yy=-h/2+2;yy<h/2-1;yy+=3.2)for(let xx=-w/2+1;xx<w/2-1;xx+=2.5){const win=new THREE.Mesh(new THREE.PlaneGeometry(1.05,1.45),new THREE.MeshStandardMaterial({color:0x8baeb4,roughness:.22,metalness:.3,emissive:0x1b3035,emissiveIntensity:.18}));win.position.set(xx,yy,-d/2-.012);g.add(win)}
- buildings.push(g)
-}
-for(let i=0;i<65;i++){const x=(Math.random()-.5)*115,z=-Math.random()*190-18,h=12+Math.random()*48;cityBlock(x,z,7+Math.random()*9,h,7+Math.random()*10)}
-function hazard(l,z,type){const g=new THREE.Group();g.position.set(laneX[l],0,z);scene.add(g);
- if(type===0){cube(1.6,1.3,1.2,dark,0,.65,0,g);cube(1.45,.09,1.1,steel,0,1.32,0,g)}
- else if(type===1){cube(2.4,.15,.2,red,0,1.1,0,g);cube(.14,1.15,.2,steel,-1.1,.55,0,g);cube(.14,1.15,.2,steel,1.1,.55,0,g)}
- else {cube(1.8,.7,1.6,steel,0,.35,0,g);cube(1.65,.12,1.45,dark,0,.76,0,g)}
- hazards.push({g,l,z,done:false})}
-function sentinel(l,z){const g=new THREE.Group();g.position.set(laneX[l],0,z);scene.add(g);
- const armor=mat(0x222b30,.28,.72),visor=new THREE.MeshBasicMaterial({color:0xff4a40});
- cube(.72,1.12,.4,armor,0,1.1,0,g);cube(.58,.58,.48,armor,0,1.95,0,g);
- cube(.4,.1,.035,visor,0,1.98,-.25,g);
- cube(.2,.82,.22,armor,-.48,1.15,0,g);cube(.2,.82,.22,armor,.48,1.15,0,g);
- const sword=cube(.055,1.25,.045,steel,.62,1.25,-.08,g);sword.rotation.z=-.22;
- const glow=new THREE.PointLight(0xff3028,1,4);glow.position.set(0,1.8,-.4);g.add(glow);
- enemies.push({g,l,z,done:false,phase:Math.random()*6})}
-function populate(){hazard(0,-29,0);sentinel(2,-48);hazard(1,-68,2);sentinel(0,-91);hazard(2,-112,1);sentinel(1,-132)}
-populate();
-function laneMove(d){if(!run||dead)return;lane=Math.max(0,Math.min(2,lane+d))}
-function jump(){if(!run||dead||jumping)return;jumping=true;vy=10.4}
-function message(t){const h=document.getElementById('hint');h.textContent=t;h.style.opacity=1;clearTimeout(message.timer);message.timer=setTimeout(()=>h.style.opacity=0,1200)}
-function die(why){if(dead)return;dead=true;run=false;message(why);best=Math.max(best,Math.floor(score));localStorage.setItem('rooflineBestFP',best);document.getElementById('best').textContent=String(best).padStart(4,'0');setTimeout(()=>{document.getElementById('overlay').style.display='grid';document.querySelector('.kicker').textContent='RUN ENDED';document.querySelector('h1').innerHTML='TRY THE<br><span>ROOFLINE.</span>';document.querySelector('.panel p').textContent=why+' Distance: '+Math.floor(score)+' metres.';document.getElementById('start').textContent='RUN AGAIN'},650)}
-function start(){document.getElementById('overlay').style.display='none';document.querySelector('.kicker').textContent='URBAN FREERUNNING SIMULATION';document.querySelector('h1').innerHTML='OWN THE<br><span>ROOFLINE.</span>';document.querySelector('.panel p').textContent='First-person rooftop sprinting through a dense modern city. Switch between three parallel rooftops, jump gaps and rooftop equipment, and avoid patrol sentinels. Built with procedural 3D geometry and cinematic lighting.';document.getElementById('start').textContent='START RUN';
- hazards.forEach(o=>scene.remove(o.g));enemies.forEach(o=>scene.remove(o.g));hazards.length=0;enemies.length=0;populate();world=0;score=0;speed=17;lastSpawn=0;lane=1;y=1.72;vy=0;jumping=false;dead=false;run=true;camera.position.set(0,y,7);message('RUN STARTED — WATCH THE ROOFTOPS')}
-document.getElementById('start').addEventListener('click',start);
-document.getElementById('left').addEventListener('pointerdown',e=>{e.preventDefault();laneMove(-1)});
-document.getElementById('right').addEventListener('pointerdown',e=>{e.preventDefault();laneMove(1)});
-document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
-addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))laneMove(-1);if(['ArrowRight','d','D'].includes(e.key))laneMove(1);if([' ','ArrowUp','w','W'].includes(e.key)){e.preventDefault();jump()}});
-let tx=0,ty=0;addEventListener('touchstart',e=>{tx=e.changedTouches[0].clientX;ty=e.changedTouches[0].clientY},{passive:true});
-addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.abs(dx)>35)laneMove(dx>0?1:-1);if(dy< -30)jump()},{passive:true});
-function update(dt){if(!run||dead)return;world+=speed*dt;score+=speed*dt*.8;speed=Math.min(25,17+score/700);
- const target=laneX[lane];camera.position.x=THREE.MathUtils.damp(camera.position.x,target,9,dt);
- if(jumping){y+=vy*dt;vy-=24*dt;if(y<=1.72){y=1.72;vy=0;jumping=false}}
- camera.position.y=y;camera.position.z=7;camera.rotation.set(0,0,0);camera.lookAt(camera.position.x*.92,y-.12,-15);
- floors.forEach(f=>{f.position.z+=speed*dt;if(f.position.z>28)f.position.z-=238});
- hazards.forEach(o=>{o.g.position.z+=speed*dt;if(Math.abs(o.g.position.z-7)<1.55&&!o.done&&o.l===lane&&y<3.0){o.done=true;die('You collided with rooftop equipment.')}});
- enemies.forEach(e=>{e.g.position.z+=speed*dt;e.phase+=dt*2;e.g.position.x=laneX[e.l]+Math.sin(e.phase)*.18;if(Math.abs(e.g.position.z-7)<1.8&&!e.done&&e.l===lane&&y<3.2){e.done=true;die('A patrol sentinel caught you.')}});
- if(world-lastSpawn>38){lastSpawn=world;const z=-145;hazard(Math.floor(Math.random()*3),z,Math.floor(Math.random()*3));if(Math.random()<.8)sentinel(Math.floor(Math.random()*3),z-19)}
- document.getElementById('score').textContent=String(Math.floor(score)).padStart(4,'0');
-}
-let prev=0;function frame(t){requestAnimationFrame(frame);const dt=Math.min((t-prev)/1000||0,.04);prev=t;update(dt);renderer.render(scene,camera)}requestAnimationFrame(frame);
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-</script>
-</body></html>
+:root{color-scheme:dark}html,body{margin:0;height:100%;overflow:hidden;background:#141b2d;color:#fff;font-family:'Chakra Petch',system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0}
+#score{position:fixed;left:16px;top:calc(12px + env(safe-area-inset-top,0px));font-size:24px;font-weight:700;text-shadow:0 2px 8px #000}
+.g{border:1px solid #fff6;background:linear-gradient(160deg,#ffffff40,#ffffff0d);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 #fff8,0 8px 24px #0006;color:#fff;font:700 24px 'Chakra Petch',sans-serif;overflow:hidden;position:relative}
+#pad{position:fixed;left:0;right:0;bottom:0;padding:0 18px calc(20px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center}
+#pad button{width:76px;height:76px;border-radius:24px}#pad #j{width:104px;height:104px;border-radius:52px}
+.g::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,transparent,#aff,transparent);transform:translateY(110%);opacity:0}
+.g.f::after{animation:up .4s}@keyframes up{from{transform:translateY(100%);opacity:1}to{transform:translateY(-100%);opacity:.4}}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0b1020aa}
+h1{font-size:52px;margin:0}p{max-width:34ch;line-height:1.5}#go{padding:16px 40px;border-radius:40px}
+#red{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 140px 50px #900;opacity:0;transition:opacity .2s}
+</style></head><body>
+<div id="score">0 m</div><div id="red"></div>
+<div id="pad"><button class="g" id="l" aria-label="Left">◀</button><button class="g" id="j">Jump</button><button class="g" id="r" aria-label="Right">▶</button></div>
+<div id="menu"><h1>Roofline</h1><p id="msg">Swipe up to jump. Swipe left or right to dodge. Jump, then swipe mid-air to leap to the next building. Keyboard: arrows and space.</p><button class="g" id="go">Start running</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=id=>document.getElementById(id),R=Math.random;
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.outputEncoding=T.sRGBEncoding;
+document.body.prepend(ren.domElement);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.1,900);scene.fog=new T.Fog(0xc98f82,40,260);
+function size(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?82:65;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+const sky=new T.Mesh(new T.SphereGeometry(600,32,16),new T.ShaderMaterial({side:T.BackSide,fog:false,
+vertexShader:'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'varying vec3 p;void main(){vec3 c=mix(vec3(.95,.55,.36),vec3(.09,.17,.36),smoothstep(-.02,.45,p.y));float s=max(dot(p,normalize(vec3(.35,.14,-1.))),0.);c+=vec3(1.,.7,.4)*(pow(s,600.)*2.+pow(s,12.)*.45);gl_FragColor=vec4(c,1.);}'}));scene.add(sky);
+scene.add(new T.HemisphereLight(0xaac4ff,0x4a3430,.75));
+const sun=new T.DirectionalLight(0xffc08a,1.8);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;
+Object.assign(sun.shadow.camera,{left:-22,right:22,top:35,bottom:-35,far:120});scene.add(sun,sun.target);
+function tex(draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;t.encoding=T.sRGBEncoding;return t}
+const gravel=tex(g=>{g.fillStyle='#77736f';g.fillRect(0,0,256,256);for(let i=0;i<9000;i++){const v=60+R()*120|0;g.fillStyle=`rgb(${v},${v-4},${v-8})`;g.fillRect(R()*256,R()*256,2,2)}g.strokeStyle='#4446';g.strokeRect(0,0,256,256)},2,14);
+const windows=tex(g=>{g.fillStyle='#343a4a';g.fillRect(0,0,256,256);for(let x=0;x<8;x++)for(let y=0;y<8;y++){g.fillStyle=R()<.25?'#ffd49a':R()<.5?'#6d85a8':'#1b2436';g.fillRect(x*32+5,y*32+6,22,20)}},2,4);
+const M=(c,r=.6,m=.2,o={})=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o});
+const roofM=M(0xffffff,.95,0,{map:gravel}),wallM=M(0xffffff,.5,.3,{map:windows,emissiveMap:windows,emissive:0x555555}),
+metal=M(0x9aa3ad,.35,.8),dark=M(0x242830,.5,.6),brick=M(0x8a4a38,.9,0),glass=M(0x7fc4d8,.08,.9),
+skin=M(0xc98e6b,.7,0),shirt=M(0xe9edf2,.7,0),pants=M(0x1f4e79,.8,0),shoe=M(0xf2a33a,.5,0),
+armor=M(0x3b4048,.25,.95),eye=M(0x33ffee,.3,0,{emissive:0x22ffdd}),blade=M(0xeef4ff,.12,1),blood=M(0x8a0008,.25,.1);
+function mesh(geo,mat,x=0,y=0,z=0,p=scene){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+const box=(w,h,d,mat,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),mat,x,y,z,p),
+cyl=(r,h,mat,x,y,z,p)=>mesh(new T.CylinderGeometry(r,r,h,16),mat,x,y,z,p),
+ball=(r,mat,x,y,z,p)=>mesh(new T.SphereGeometry(r,14,10),mat,x,y,z,p);
+function human(body,legs,head,feet){const g=new T.Group(),top=new T.Group(),low=new T.Group();g.add(top,low);
+const limb=(p,x,y,len,r,mat,end)=>{const j=new T.Group();j.position.set(x,y,0);p.add(j);cyl(r,len,mat,0,-len/2,0,j);const k=new T.Group();k.position.y=-len;j.add(k);cyl(r*.8,len,mat,0,-len/2,0,k);box(r*2,.12,end===feet?.34:.14,end,0,-len,end===feet?-.08:0,k);j.k=k;return j};
+box(.55,.68,.3,body,0,1.4,0,top);ball(.2,head,0,1.95,0,top);box(.44,.2,.28,legs,0,1,0,low);
+g.legs=[-.14,.14].map(x=>limb(low,x,.95,.45,.11,legs,feet));g.arms=[-.36,.36].map(x=>limb(top,x,1.68,.36,.085,body,head));g.top=top;g.low=low;return g}
+const hero=human(shirt,pants,skin,shoe);scene.add(hero);
+function android(){const g=human(armor,dark,armor,dark);[-.07,.07].forEach(x=>ball(.04,eye,x,1.98,.18,g.top));
+const h=g.arms[1].k;cyl(.035,.25,dark,0,-.4,0,h).rotation.x=1.57;box(.03,.07,1.3,blade,0,-.4,.75,h);g.arms[1].rotation.x=-1.1;return g}
+const PROPS=[[1,g=>{box(1.7,1,1.3,metal,0,.5,0,g);cyl(.45,.06,dark,0,1.04,0,g)}],
+[1.2,g=>{cyl(.3,1.2,metal,-.4,.6,0,g);cyl(.45,.2,dark,-.4,1.15,0,g);cyl(.25,.9,metal,.45,.45,0,g)}],
+[1.3,g=>{box(1.1,1.3,.9,brick,0,.65,0,g);box(1.25,.12,1.05,dark,0,1.3,0,g)}],
+[.7,g=>{box(1.9,.3,1.5,dark,0,.15,0,g);box(1.7,.3,1.3,glass,0,.45,0,g)}],
+[1.2,g=>{const d=cyl(.75,.1,shirt,0,.85,0,g);d.rotation.x=1.1;cyl(.07,.8,dark,0,.4,0,g)}]];
+const BX=[-9,0,9];let parts=[],obs=[],foes=[],fx=[],end,row;
+function add(o,list,z){o.userData.z=z;scene.add(o);list.push(o)}
+function section(){const start=end,len=50+R()*30;end=start-len;
+for(const x of BX){const g=new T.Group(),mid=start-len/2;
+const b=box(6.4,40,len,wallM,x,-20.1,mid,g);b.castShadow=false;box(6.4,.1,len,roofM,x,-.05,mid,g);
+[-3.1,3.1].forEach(o=>box(.2,.25,len,metal,x+o,.1,mid,g));box(6.4,.12,.3,shoe,x,.02,end+.15,g);add(g,parts,end);
+for(let z=start-14;z>end+9;z-=13){if(R()<.3)continue;const px=x+(R()<.5?-1.6:1.6),zz=z+R()*3;
+if(R()<.22&&row>3){const a=android();a.position.set(px,0,zz);add(a,foes,zz)}else{const[h,f]=PROPS[R()*PROPS.length|0],p=new T.Group();f(p);p.position.set(px,0,zz);p.userData.h=h;add(p,obs,zz)}}}
+row++;end-=4.5+R()*1.5}
+for(let i=0;i<60;i++){const s=box(10+R()*14,30+R()*60,12,wallM,(i%2?1:-1)*(30+R()*60),-35,-i*9);s.castShadow=s.receiveShadow=false;s.userData.sky=1;fx.push(s)}
+const sky2=fx;fx=[];
+let z,x,y,vy,slot,lane,speed,state='menu',t,dt,dead,killer,drops=[];
+function reset(){[...parts,...obs,...foes,...drops].forEach(o=>scene.remove(o));parts=[];obs=[];foes=[];drops=[];
+end=30;row=0;z=0;x=-1.6;y=vy=0;slot=0;lane=1;speed=12;t=0;dead=0;killer=null;
+hero.position.set(x,0,0);hero.rotation.set(0,0,0);for(const p of[hero.top,hero.low]){p.position.set(0,0,0);p.rotation.set(0,0,0)}
+$('red').style.opacity=0;while(end>-220)section()}
+const flash=id=>{const e=$(id);e.classList.remove('f');void e.offsetWidth;e.classList.add('f')};
+function jump(){if(state!=='run')return;flash('j');if(y===0)vy=12}
+function move(d){if(state!=='run')return;flash(d<0?'l':'r');const air=y>0;
+if(air){const n=lane+d;if(n>=0&&n<3){lane=n;slot=d<0?1:0}else slot=d<0?0:1}else slot=d<0?0:1}
+$('j').onpointerdown=jump;$('l').onpointerdown=()=>move(-1);$('r').onpointerdown=()=>move(1);
+let sx,sy,down;ren.domElement.onpointerdown=e=>{sx=e.clientX;sy=e.clientY;down=1};
+ren.domElement.onpointermove=e=>{if(!down)return;const a=e.clientX-sx,b=e.clientY-sy;if(Math.max(Math.abs(a),Math.abs(b))<30)return;down=0;if(Math.abs(a)>Math.abs(b))move(Math.sign(a));else if(b<0)jump()};
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='ArrowLeft')move(-1);if(e.code==='ArrowRight')move(1);if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();jump()}});
+$('go').onclick=()=>{reset();state='run';$('menu').style.display='none';$('go').blur()};
+function die(how,who){state=how;dead=0;killer=who;if(how!=='fall')$('red').style.opacity=how==='slash'?1:.5}
+function spray(n){for(let i=0;i<n;i++){const d=ball(.03+R()*.07,blood,x,y+1.3,z);d.userData.v=new T.Vector3((R()-.5)*7,R()*6,(R()-.5)*5);drops.push(d)}}
+function pose(g,p,a){g.legs[0].rotation.x=Math.sin(p)*a;g.legs[1].rotation.x=-Math.sin(p)*a;g.legs.forEach((l,i)=>l.k.rotation.x=-Math.max(0,Math.cos(p+i*3.14))*a*1.4)}
+function step(){
+if(state==='run'){t+=dt;speed=Math.min(12+t*.12,21);z-=speed*dt;x+=(BX[lane]+(slot?1.6:-1.6)-x)*Math.min(1,dt*11);
+vy-=30*dt;y+=vy*dt;
+if(y<=0){if(overGap(z)){die('fall')}else{y=0;vy=0}}
+for(const o of obs)if(Math.abs(o.userData.z-z)<.8&&Math.abs(o.position.x-x)<1.1&&y<o.userData.h-.15){die('trip');break}
+for(const f of foes)if(Math.abs(f.userData.z-z)<1.7&&Math.abs(f.position.x-x)<1.2&&y<1.8){die('slash',f);break}
+const p=t*speed*.75;pose(hero,p,y>0?.25:1);if(y>0){hero.legs[0].rotation.x=1.2;hero.legs[1].rotation.x=-.7}
+hero.arms.forEach((a,i)=>{a.rotation.x=y>0?2.3:Math.sin(p+i*3.14+3.14)*1.1;a.k.rotation.x=1.2});
+hero.rotation.set(-.15,0,(x-(BX[lane]+(slot?1.6:-1.6)))*.06);hero.position.set(x,y+(y?0:Math.abs(Math.cos(p))*.08),z);
+$('score').textContent=Math.floor(-z)+' m';if(end>z-220)section()}
+else if(state!=='menu'&&state!=='over'){dead+=dt;
+if(state==='fall'){vy-=30*dt;y+=vy*dt;hero.position.y=y;hero.rotation.x-=dt*2}
+if(state==='trip'){const k=Math.min(dead*2.2,1);hero.rotation.x=-1.55*k;hero.position.set(x,Math.max(0,y*(1-k))+.25*k,z-2*k);hero.arms.forEach(a=>a.rotation.x=2.8*k)}
+if(state==='slash'){const a=killer.arms[1];a.rotation.x=dead<.25?-3*dead/.25:-3+Math.min((dead-.25)*18,2.6);
+if(dead>.35&&!drops.length)spray(160);
+if(dead>.35){const k=Math.min((dead-.35)*1.6,1);hero.top.position.set(k*.9,-1.15*k*k,k*.4);hero.top.rotation.z=-1.5*k;hero.low.rotation.x=-1.4*Math.max(0,k-.4);hero.position.y=Math.max(0,y*(1-k));
+if(R()<.5&&dead<1.5)spray(3)}}
+if(dead>2.2){state='over';const m=Math.floor(-z);let best=m;try{best=Math.max(m,+localStorage.roofline||0);localStorage.roofline=best}catch(e){}
+$('msg').textContent=`You ran ${m} m. Best: ${best} m.`;$('go').textContent='Run again';$('menu').style.display='flex'}}
+for(const f of foes){if(f===killer)continue;const d=z-f.userData.z;if(state==='run'&&d<22&&d>0){f.userData.z+=dt*1.5;f.position.z=f.userData.z;pose(f,performance.now()/160,.5)}f.arms[1].rotation.x=d<5&&d>0?-2.4:-1.1}
+for(const d of drops){const v=d.userData.v;if(!v)continue;v.y-=16*dt;d.position.addScaledVector(v,dt);if(d.position.y<.02&&y>-1){d.position.y=.02;d.scale.set(3,.15,3);d.userData.v=null}}
+for(const l of[parts,obs,foes])while(l[0]&&l[0].userData.z>z+30)scene.remove(l.shift());
+for(const s of sky2)if(s.position.z>z+40)s.position.z-=270;
+const hy=state==='fall'?Math.max(y,-6):y;
+cam.position.set(x*.85,4.1+hy*.5,z+6.5);cam.lookAt(x*.9,1.3+hy*.6,z-6);
+if(state==='slash')cam.position.set(x+3,3,z+4),cam.lookAt(x,1,z);
+sky.position.copy(cam.position);sun.position.set(x+14,22,z-30);sun.target.position.set(x,0,z-14)}
+// each roof group stores its far edge; the gap begins there and ends where the next roof starts
+function overGap(pz){return gaps.some(g=>pz<g[0]&&pz>g[1])}
+let gaps=[];const base=section;
+section=function(){const a=end;base();const far=parts[parts.length-1].userData.z;gaps.push([far,end])};
+const clear=reset;reset=function(){gaps=[];clear()};
+let last=performance.now();
+ren.setAnimationLoop(now=>{dt=Math.min((now-last)/1000,.04);last=now;step();ren.render(scene,cam)});
+reset();
+</script></body></html>
